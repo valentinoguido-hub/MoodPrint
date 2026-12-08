@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MoodPrint by Elaven</title>
+<style>
+:root{--bg:#6f6d6e;--panel:#c9c6c4;--card:#dedbd9;--ink:#232122;--soft:#646062;--screen:#3a2431;--glow:#f3d9e6;--led:#ff4f8b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;padding:24px 12px}
+main{max-width:760px;margin:auto;background:var(--panel);border-radius:10px;padding:14px;box-shadow:0 18px 50px #0006}
+header{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 12px;letter-spacing:.18em;text-transform:uppercase;font-size:12px}
+h1{font-size:16px;margin:0}
+h2{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin:0 0 8px}
+section{background:var(--card);border-radius:6px;padding:14px;margin-top:10px}
+.screen{background:var(--screen);color:var(--glow);border-radius:6px;padding:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.screen b{display:block;font-size:26px;font-weight:500}
+.screen small{opacity:.65;letter-spacing:.14em;text-transform:uppercase;font-size:10px}
+#drop{display:block;border:1px dashed var(--soft);border-radius:6px;padding:22px;text-align:center;cursor:pointer;background:var(--card)}
+#drop.over{border-color:var(--led)}
+input,select,button{font:inherit;color:inherit;border:1px solid #aaa5a3;border-radius:4px;padding:7px 10px;background:#f1efee}
+button{cursor:pointer}
+button.main{background:var(--ink);color:#fff;border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,#drop:focus-within{outline:2px solid var(--led);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:180px}
+.led{width:9px;height:9px;border-radius:50%;background:#8b8785;display:inline-block}
+.led.on{background:var(--led);box-shadow:0 0 8px var(--led)}
+#piano{display:flex;height:96px;position:relative;margin-top:10px;user-select:none}
+.key{border:1px solid #333;padding:0;border-radius:0 0 4px 4px;display:flex;align-items:flex-end;justify-content:center;font-size:10px}
+.white{flex:1;background:#fff}
+.black{position:absolute;width:4.4%;height:60%;background:#222;color:#fff;z-index:1}
+.key.in{background:var(--led);color:#1b0b12}
+#status{min-height:22px;margin:8px 4px 0}
+ul{margin:4px 0;padding-left:18px}
+h3{font-size:13px;margin:12px 0 2px}
+a{color:inherit}
+[hidden]{display:none!important}
+#grid{overflow-x:auto;margin:10px 0}
+.lane{display:grid;grid-template-columns:70px repeat(32,minmax(15px,1fr));gap:2px;margin-bottom:3px;min-width:620px;align-items:center;font-size:11px}
+.lane button{height:26px;padding:0;border-radius:2px}
+.lane button.beat{border-left:3px solid var(--soft)}
+.lane button[aria-pressed=true]{background:var(--led)}
+nav{display:flex;gap:6px;margin-bottom:10px}
+nav button{flex:1;text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+nav button[aria-selected=true],.moods button[aria-pressed=true],#prog button.playing{background:var(--ink);color:#fff}
+.moods,#prog{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+#prog{grid-template-columns:repeat(4,1fr);margin:10px 0}
+#prog button{padding:14px 4px;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>MoodPrint <span style="font-weight:300">by Elaven</span></h1><span class="led" id="led"></span></header>
+<nav role="tablist">
+  <button role="tab" data-tab="ref" aria-selected="true">Referencia</button>
+  <button role="tab" data-tab="moods" aria-selected="false">Moods</button>
+  <button role="tab" data-tab="gen" aria-selected="false">Acordes MIDI</button>
+  <button role="tab" data-tab="drums" aria-selected="false">Drums</button>
+</nav>
+<div id="tab-ref">
+
+<label id="drop">
+  <input type="file" id="file" accept="audio/*" hidden>
+  <span id="fname" tabindex="0">Arrastrá una canción de referencia o hacé clic (MP3, WAV, OGG)</span>
+</label>
+<audio id="player" controls hidden style="width:100%;margin-top:8px"></audio>
+<div id="status" role="status"></div>
+
+<div class="screen">
+  <div><small>Tono</small><b id="key">–</b><small id="conf"></small></div>
+  <div><small>BPM</small><b id="bpm">–</b><small id="bpm2"></small></div>
+  <div><small>Relativa</small><b id="rel">–</b></div>
+</div>
+
+</div>
+
+<div id="tab-moods" hidden>
+<section><h2>Elegí un mood</h2><div class="moods" id="moodlist"></div><p id="moodinfo" style="margin-bottom:0">Al elegir uno se ajustan escala, tempo y estilo de los acordes.</p></section>
+</div>
+
+<div id="tab-gen" hidden>
+<section>
+  <h2>Generador de acordes</h2>
+  <div class="row">
+    <label>BPM <input type="number" id="tempo" min="40" max="220" value="120" style="width:80px"></label>
+    <label>Compases <select id="bars"><option>4</option><option>8</option></select></label>
+    <label>Ritmo <select id="rhythm"><option value="largo">Acordes largos</option><option value="pulso">Pulsos</option><option value="arpegio">Arpegio</option></select></label>
+    <label><input type="checkbox" id="sevenths"> Séptimas</label>
+    <label><input type="checkbox" id="bass" checked> Bajo</label>
+  </div>
+  <div id="prog"></div>
+  <div class="row">
+    <button class="main" id="gen">Generar otros</button>
+    <button id="play">Escuchar</button>
+    <button id="midi">Descargar MIDI</button>
+  </div>
+  <p style="margin-bottom:0">Usa la nota y la escala del panel de abajo. En FL Studio: abrí el Piano roll, menú ▸ File ▸ Import MIDI file, y elegí el archivo descargado.</p>
+</section>
+</div>
+
+<div id="tab-drums" hidden>
+<section>
+  <h2>Patrón de drums (2 compases)</h2>
+  <div class="row">
+    <select id="style" class="grow" aria-label="Género del patrón"></select>
+    <label>BPM <input type="number" id="dtempo" min="40" max="220" value="142" style="width:80px"></label>
+  </div>
+  <div id="grid"></div>
+  <div class="row">
+    <button class="main" id="dplay">Escuchar</button>
+    <button id="dmidi">Descargar MIDI</button>
+  </div>
+  <p style="margin-bottom:0">Son patrones básicos para arrancar: tocá cualquier casilla para cambiarlos. El MIDI usa notas General MIDI (kick 36, snare 38, clap 39, hat 42, open hat 46). En FL Studio, importalo en el Piano roll de FPC y revisá que cada nota caiga en el sonido correcto.</p>
+</section>
+</div>
+
+<section id="scalebox">
+  <h2>Escalas y acordes</h2>
+  <div class="row">
+    <select id="root" aria-label="Nota raíz"></select>
+    <select id="scale" class="grow" aria-label="Escala"></select>
+  </div>
+  <div id="piano"></div>
+  <p id="chords" style="margin:10px 0 0"></p>
+</section>
+
+<section id="gemini">
+  <h2>Género y mood con Gemini</h2>
+  <div class="row">
+    <input type="password" id="apikey" class="grow" placeholder="Pegá tu API key de Google AI Studio" aria-label="API key de Gemini" autocomplete="off">
+    <select id="model" aria-label="Modelo">
+      <option value="gemini-3.8-flash">3.8 Flash</option>
+      <option value="gemini-3.5-flash-lite">3.5 Flash-Lite</option>
+    </select>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label class="grow"><input type="checkbox" id="remember"> Recordar la key en este navegador</label>
+    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Conseguir key</a>
+    <button class="main" id="go" disabled>Analizar con IA</button>
+  </div>
+  <div id="result"></div>
+</section>
+</main>
+
+<script id="dsp">
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+  for(let l=2;l<=n;l<<=1){const a=-2*Math.PI/l;
+    for(let k=0;k<l/2;k++){const c=Math.cos(a*k),s=Math.sin(a*k);
+      for(let i=k;i<n;i+=l){const j=i+l/2,x=re[j]*c-im[j]*s,y=re[j]*s+im[j]*c;re[j]=re[i]-x;im[j]=im[i]-y;re[i]+=x;im[i]+=y;}}}
+}
+function detectKey(x,sr){
+  const N=8192,total=new Array(12).fill(0);
+  for(let p=0;p+N<=x.length;p+=N/2){
+    const re=new Float64Array(N),im=new Float64Array(N);
+    for(let i=0;i<N;i++)re[i]=x[p+i]*(0.5-0.5*Math.cos(2*Math.PI*i/N));
+    fft(re,im);
+    const c=new Array(12).fill(0);
+    for(let k=1;k<N/2;k++){const f=k*sr/N;if(f<55||f>2000)continue;
+      const m=Math.hypot(re[k],im[k]),midi=69+12*Math.log2(f/440);c[((Math.round(midi)%12)+12)%12]+=m;}
+    for(let i=0;i<12;i++)total[i]+=c[i];
+  }
+  const maj=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+  const min=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+  const corr=(a,b)=>{const ma=a.reduce((s,v)=>s+v)/12,mb=b.reduce((s,v)=>s+v)/12;let n=0,da=0,db=0;
+    for(let i=0;i<12;i++){const u=a[i]-ma,v=b[i]-mb;n+=u*v;da+=u*u;db+=v*v;}return n/(Math.sqrt(da*db)||1);};
+  const all=[];
+  for(let r=0;r<12;r++){const rot=total.map((_,i)=>total[(i+r)%12]);
+    all.push({root:r,minor:false,score:corr(rot,maj)},{root:r,minor:true,score:corr(rot,min)});}
+  all.sort((a,b)=>b.score-a.score);
+  return {...all[0],margin:all[0].score-all[1].score,second:all[1]};
+}
+function detectBPM(x,sr){
+  const hop=256,N=1024,env=[];let prev=0;
+  for(let p=0;p+N<=x.length;p+=hop){let e=0;for(let i=0;i<N;i++)e+=x[p+i]*x[p+i];
+    const v=Math.log(1e-6+e);env.push(p?Math.max(0,v-prev):0);prev=v;}
+  const mean=env.reduce((s,v)=>s+v,0)/(env.length||1),o=env.map(v=>v-mean),fps=sr/hop;
+  const ac=l=>{const i=Math.floor(l),f=l-i;let s=0,n=0;for(let t=0;t+i+1<o.length;t++){s+=o[t]*(o[t+i]*(1-f)+o[t+i+1]*f);n++;}return n?s/n:0;};
+  let best=0,top=-Infinity;
+  for(let b=60;b<=200;b+=0.5){const l=60*fps/b;
+    const s=(ac(l)+0.5*ac(2*l)+0.25*ac(4*l))*Math.exp(-0.5*Math.pow(Math.log2(b/120)/0.9,2));
+    if(s>top){top=s;best=b;}}
+  return top>0?Math.round(best):0;
+}
+</script>
+
+
+<script id="gencode">
+// ---- generador (sin DOM, para poder probarlo) ----
+const PARENT={'Pentatónica menor':[0,2,3,5,7,8,10],'Blues':[0,2,3,5,7,8,10],'Pentatónica mayor':[0,2,4,5,7,9,11]};
+function randomProgression(steps,bars,rnd=Math.random){
+  const stable=[0,1,2,3,4,5,6].filter(d=>(steps[(d+4)%7]-steps[d]+12)%12===7);
+  const out=[0];
+  while(out.length<bars){const opts=stable.filter(d=>d!==out[out.length-1]&&!(out.length===bars-1&&d===0));
+    out.push(opts[Math.floor(rnd()*opts.length)]);}
+  return out;
+}
+function buildChord(root,steps,degree,seventh){
+  return (seventh?[0,2,4,6]:[0,2,4]).map(o=>{const i=degree+o;return 48+root+steps[i%7]+12*Math.floor(i/7);});
+}
+function chordName(notes){
+  const t=notes.map(n=>n-notes[0]),third=t[1],fifth=t[2],sev=t[3];
+  let q=third===3?(fifth===6?'dim':'m'):(fifth===8?'aug':'');
+  if(sev!==undefined){if(q==='dim')q=sev===9?'dim7':'m7b5';else q+=sev===11?(q==='m'?'(maj7)':'maj7'):'7';}
+  return NOTES[notes[0]%12]+q;
+}
+function noteEvents(chords,rhythm,bass){
+  const ev=[],bar=4*96;
+  chords.forEach((c,i)=>{const at=i*bar;
+    if(bass)ev.push({n:c[0]-12,at,len:bar,v:90});
+    if(rhythm==='arpegio')for(let k=0;k<8;k++)ev.push({n:c[k%c.length],at:at+k*48,len:48,v:k%2?68:84});
+    else if(rhythm==='pulso')for(const [s,l] of [[0,136],[144,136],[288,88]])c.forEach(n=>ev.push({n,at:at+s,len:l,v:82}));
+    else c.forEach(n=>ev.push({n,at,len:bar,v:80}));
+  });
+  return ev;
+}
+function midiFile(events,bpm){
+  const vlq=v=>{const b=[v&127];while(v>>=7)b.unshift((v&127)|128);return b;};
+  const msg=[];events.forEach(e=>{msg.push([e.at,1,0x90,e.n,e.v],[e.at+e.len,0,0x80,e.n,0]);});
+  msg.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const us=Math.round(60000000/bpm),tr=[0,255,81,3,us>>16&255,us>>8&255,us&255];let last=0;
+  msg.forEach(m=>{tr.push(...vlq(m[0]-last),m[2],m[3],m[4]);last=m[0];});
+  tr.push(0,255,47,0);
+  const n=tr.length;
+  return new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,n>>>24&255,n>>>16&255,n>>>8&255,n&255,...tr]);
+}
+</script>
+
+
+<script id="drumcode">
+const LANES=[['kick','Kick',36],['snare','Snare',38],['clap','Clap',39],['hat','Hi-hat',42],['open','Open hat',46]];
+// posiciones 0-31 (2 compases de 16 pasos)
+const every=(n,from=0)=>Array.from({length:32},(_,i)=>i).filter(i=>i>=from&&(i-from)%n===0);
+const PRESETS={
+ 'Sexy drill':{bpm:142,kick:[0,7,10,19,22,26],snare:[8,28],clap:[8,28],hat:[0,3,6,8,11,14,16,19,22,24,27,30],open:[]},
+ 'Drill (UK / NY)':{bpm:142,kick:[0,3,10,16,19,23,26],snare:[8,28],clap:[],hat:[0,3,6,8,11,14,16,19,22,24,27,30],open:[14]},
+ 'Trap':{bpm:140,kick:[0,7,10,16,22,27],snare:[],clap:[8,24],hat:every(2),open:[14,30]},
+ 'Boom bap':{bpm:90,kick:[0,7,10,16,18,26],snare:[4,12,20,28],clap:[],hat:every(2),open:[]},
+ 'Lo-fi hip hop':{bpm:78,kick:[0,10,16,23,26],snare:[4,12,20,28],clap:[],hat:every(2),open:[]},
+ 'Reggaetón':{bpm:94,kick:every(4),snare:[3,6,11,14,19,22,27,30],clap:[],hat:every(2),open:[]},
+ 'House':{bpm:124,kick:every(4),snare:[],clap:[4,12,20,28],hat:[],open:every(4,2)},
+ 'R&B':{bpm:72,kick:[0,7,10,16,19,26],snare:[4,12,20,28],clap:[4,12,20,28],hat:every(2),open:[]}};
+const fromSteps=s=>typeof s==='string'?[...s.replace(/[^xX.\-]/g,'').slice(0,32)].map((c,i)=>c.toLowerCase()==='x'?i:-1).filter(i=>i>=0):[];
+function drumEvents(pattern){
+  const ev=[];
+  LANES.forEach(([id,,note])=>(pattern[id]||[]).forEach(i=>ev.push({n:note,at:i*24,len:12,v:id==='hat'?(i%4?70:90):105})));
+  return ev;
+}
+</script>
+
+<script>
+const $=id=>document.getElementById(id);
+const SCALES={'Mayor':[0,2,4,5,7,9,11],'Menor natural':[0,2,3,5,7,8,10],'Menor armónica':[0,2,3,5,7,8,11],
+'Dórica (melancólica con aire)':[0,2,3,5,7,9,10],'Frigia (oscura, tensa)':[0,1,3,5,7,8,10],'Lidia (soñadora)':[0,2,4,6,7,9,11],
+'Mixolidia (relajada)':[0,2,4,5,7,9,10],'Pentatónica menor':[0,3,5,7,10],'Pentatónica mayor':[0,2,4,7,9],'Blues':[0,3,5,6,7,10]};
+let wav=null,local=null,ctx=null,job=0;
+
+NOTES.forEach((n,i)=>$('root').add(new Option(n,i)));
+Object.keys(SCALES).forEach(n=>$('scale').add(new Option(n,n)));
+
+const pos={1:1,3:2,6:4,8:5,10:6};
+for(let m=0;m<24;m++){
+  const pc=m%12,b=document.createElement('button');
+  b.className='key '+(pc in pos?'black':'white');b.dataset.pc=pc;b.textContent=NOTES[pc];b.setAttribute('aria-label',NOTES[pc]);
+  if(pc in pos)b.style.left=((Math.floor(m/12)*7+pos[pc])/14*100-2.2)+'%';
+  b.onclick=()=>{ctx=ctx||new AudioContext();ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+    o.type='triangle';o.frequency.value=261.63*Math.pow(2,m/12);g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.8);
+    o.connect(g).connect(ctx.destination);o.start();o.stop(t+.8);};
+  $('piano').append(b);
+}
+function drawScale(){
+  const r=+$('root').value,st=SCALES[$('scale').value],set=st.map(s=>(s+r)%12);
+  document.querySelectorAll('.key').forEach(k=>k.classList.toggle('in',set.includes(+k.dataset.pc)));
+  let text='Notas: '+set.map(n=>NOTES[n]).join(' · ');
+  if(st.length===7){
+    const chords=set.map((n,i)=>{const t=(set[(i+2)%7]-n+12)%12,f=(set[(i+4)%7]-n+12)%12;
+      return NOTES[n]+(t===3?(f===6?'dim':'m'):(f===8?'aug':''));});
+    text+='\nAcordes: '+chords.join(' · ');
+  }
+  $('chords').style.whiteSpace='pre-line';$('chords').textContent=text;
+}
+drawScale();
+
+function toWav(x,sr){
+  const v=new DataView(new ArrayBuffer(44+x.length*2));
+  const s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  s(0,'RIFF');v.setUint32(4,36+x.length*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,x.length*2,true);
+  x.forEach((a,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,a))*32767,true));
+  return new Blob([v],{type:'audio/wav'});
+}
+const base64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob);});
+
+async function load(file){
+  if(!file)return;
+  const mine=++job;
+  wav=local=null;$('go').disabled=true;$('result').textContent='';$('led').classList.remove('on');
+  ['key','bpm','rel'].forEach(i=>$(i).textContent='–');$('conf').textContent=$('bpm2').textContent='';
+  $('fname').textContent=file.name;$('status').textContent='Analizando tono y BPM…';
+  $('player').src=URL.createObjectURL(file);$('player').hidden=false;
+  try{
+    const dec=new AudioContext(),buf=await dec.decodeAudioData(await file.arrayBuffer());dec.close();
+    const sr=16000,len=Math.min(90,buf.duration),start=Math.max(0,(buf.duration-len)/2);
+    const off=new OfflineAudioContext(1,Math.floor(len*sr),sr),src=off.createBufferSource();
+    src.buffer=buf;src.connect(off.destination);src.start(0,start);
+    const x=(await off.startRendering()).getChannelData(0);
+    await new Promise(r=>setTimeout(r,30));
+    if(mine!==job)return;
+    if(!x.some(v=>Math.abs(v)>0.001))throw new Error('el audio está en silencio');
+    const k=detectKey(x,sr),bpm=detectBPM(x,sr);
+    const name=o=>NOTES[o.root]+(o.minor?'m':'');
+    const rel={root:(k.root+(k.minor?3:9))%12,minor:!k.minor};
+    local={key:name(k),bpm};wav=toWav(x,sr);
+    $('key').textContent=name(k);$('rel').textContent=name(rel);$('bpm').textContent=bpm||'?';
+    $('conf').textContent=k.margin<0.05?'dudoso, o '+name(k.second):'estimado';
+    $('bpm2').textContent=bpm?'o '+(bpm<100?bpm*2:Math.round(bpm/2)):'';
+    $('root').value=k.root;$('scale').value=k.minor?'Menor natural':'Mayor';drawScale();if(bpm)$('tempo').value=bpm;generate();
+    $('go').disabled=false;$('led').classList.add('on');
+    $('status').textContent='Listo. Confirmá el tono de oído con el teclado.';
+  }catch(e){if(mine===job)$('status').textContent='No pude leer ese archivo: '+e.message;}
+}
+$('file').onchange=e=>load(e.target.files[0]);
+$('fname').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}};
+['dragover','dragleave','drop'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.toggle('over',t==='dragover');
+  if(t==='drop')load(e.dataTransfer.files[0]);}));
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
+
+try{const k=localStorage.getItem('mp_key');if(k){$('apikey').value=k;$('remember').checked=true;}}catch(e){}
+function saveKey(){try{$('remember').checked?localStorage.setItem('mp_key',$('apikey').value.trim()):localStorage.removeItem('mp_key');}catch(e){}}
+$('remember').onchange=$('apikey').onchange=saveKey;
+
+function show(d){
+  const box=$('result');box.textContent='';
+  const add=(title,val)=>{if(!val||!val.length)return;const h=document.createElement('h3');h.textContent=title;box.append(h);
+    if(Array.isArray(val)){const u=document.createElement('ul');val.forEach(v=>{const li=document.createElement('li');
+      li.textContent=typeof v==='object'?Object.values(v).join(' — '):v;u.append(li);});box.append(u);}
+    else{const p=document.createElement('p');p.style.margin=0;p.textContent=val;box.append(p);}};
+  add('Género',d.genero);add('Subgéneros',d.subgeneros);add('Por qué',d.por_que);add('Confianza',d.confianza);add('Mood',d.mood);add('Sensaciones',d.sensaciones);add('Tono según Gemini',d.tono);add('Escalas recomendadas',d.escalas);
+  add('Progresiones',d.progresiones);add('Géneros que mantienen el mood',d.generos);add('Instrumentos y sonidos',d.sonidos);
+  add('Batería y groove',d.bateria);add('Mezcla y efectos',d.mezcla);add('Pasos para tu beat',d.pasos);
+}
+
+
+// ---- pestañas, moods y generador ----
+function openTab(t){
+  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  ['ref','moods','gen','drums'].forEach(n=>$('tab-'+n).hidden=n!==t);
+  $('gemini').hidden=t!=='ref';$('scalebox').hidden=t==='drums';stop();stopDrums();
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
+
+const MOODS=[ // nombre, escala, bpm, séptimas, ritmo, descripción
+ ['Melancólico','Menor natural',82,true,'arpegio','Teclas suaves, reverb larga.'],
+ ['Oscuro','Frigia (oscura, tensa)',140,false,'largo','Pads graves, 808 y espacio.'],
+ ['Soñador','Lidia (soñadora)',90,true,'largo','Pads anchos con chorus.'],
+ ['Chill / Lo-fi','Dórica (melancólica con aire)',78,true,'pulso','Rhodes, saturación y swing.'],
+ ['Alegre','Mayor',112,false,'pulso','Plucks brillantes.'],
+ ['Épico','Menor armónica',130,false,'largo','Cuerdas, coros y percusión grande.'],
+ ['Romántico','Mayor',72,true,'arpegio','Piano o guitarra limpia.'],
+ ['Fiestero','Mixolidia (relajada)',100,false,'pulso','Stabs cortos y percusión marcada.']];
+
+let degrees=[],playing=[];
+const current=()=>{const name=$('scale').value;return {root:+$('root').value,steps:PARENT[name]||SCALES[name]};};
+const chords=()=>{const {root,steps}=current();return degrees.map(d=>buildChord(root,steps,d,$('sevenths').checked));};
+const tempo=()=>Math.min(220,Math.max(40,+$('tempo').value||120));
+function stop(){playing.forEach(o=>{try{o.stop();}catch(e){}});playing=[];$('play').textContent='Escuchar';}
+function synth(notes,start,dur,vol){
+  notes.forEach(n=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=440*Math.pow(2,(n-69)/12);
+    g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(vol,start+.01);
+    g.gain.setValueAtTime(vol,start+Math.max(.02,dur-.05));g.gain.linearRampToValueAtTime(0,start+dur);
+    o.connect(g).connect(ctx.destination);o.start(start);o.stop(start+dur);playing.push(o);});
+}
+function audio(){ctx=ctx||new AudioContext();ctx.resume();return ctx;}
+function renderProg(){
+  stop();$('prog').textContent='';
+  chords().forEach(c=>{const b=document.createElement('button');b.textContent=chordName(c);
+    b.onclick=()=>{stop();synth(c,audio().currentTime,1.2,.08);};$('prog').append(b);});
+}
+function generate(){degrees=randomProgression(current().steps,+$('bars').value);renderProg();}
+$('gen').onclick=generate;$('bars').onchange=generate;
+$('sevenths').onchange=renderProg;$('rhythm').onchange=$('bass').onchange=$('tempo').onchange=stop;
+$('root').onchange=()=>{drawScale();renderProg();};
+$('scale').onchange=()=>{drawScale();generate();};
+$('play').onclick=()=>{
+  if(playing.length){stop();return;}
+  const t=audio().currentTime+.05,tick=60/tempo()/96;
+  noteEvents(chords(),$('rhythm').value,$('bass').checked).forEach(e=>synth([e.n],t+e.at*tick,e.len*tick,.07));
+  $('play').textContent='Detener';
+  const last=playing.reduce((a,b)=>b,null);if(last)last.onended=()=>{if(playing.includes(last))stop();};
+};
+$('midi').onclick=()=>{
+  const bytes=midiFile(noteEvents(chords(),$('rhythm').value,$('bass').checked),tempo());
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));
+  a.download=`MoodPrint ${NOTES[current().root]} ${tempo()}bpm.mid`;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+MOODS.forEach(([name,scale,bpm,sev,rhythm,info])=>{
+  const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed','false');
+  b.onclick=()=>{
+    document.querySelectorAll('#moodlist button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    $('scale').value=scale;$('tempo').value=bpm;$('sevenths').checked=sev;$('rhythm').value=rhythm;
+    drawScale();generate();
+    $('moodinfo').textContent=`${name}: ${scale}, ${bpm} BPM. ${info}`;openTab('gen');
+  };
+  $('moodlist').append(b);
+});
+generate();
+
+// ---- drums ----
+let pattern={},dnodes=[],dtimer=null;
+function stopDrums(){dnodes.forEach(o=>{try{o.stop();}catch(e){}});dnodes=[];clearTimeout(dtimer);dtimer=null;$('dplay').textContent='Escuchar';}
+function drawGrid(){
+  $('grid').textContent='';
+  LANES.forEach(([id,label])=>{const row=document.createElement('div');row.className='lane';const s=document.createElement('span');s.textContent=label;row.append(s);
+    for(let i=0;i<32;i++){const b=document.createElement('button');if(i%4===0)b.className='beat';
+      b.setAttribute('aria-label',label+' paso '+(i+1));b.setAttribute('aria-pressed',pattern[id].includes(i));
+      b.onclick=()=>{stopDrums();const on=!pattern[id].includes(i);pattern[id]=on?[...pattern[id],i]:pattern[id].filter(x=>x!==i);b.setAttribute('aria-pressed',on);};
+      row.append(b);}
+    $('grid').append(row);});
+}
+function usePreset(name){
+  stopDrums();const p=PRESETS[name];
+  LANES.forEach(([id])=>pattern[id]=[...p[id]]);$('dtempo').value=p.bpm;drawGrid();
+}
+Object.keys(PRESETS).forEach(n=>$('style').add(new Option(n,n)));
+$('style').onchange=()=>usePreset($('style').value);usePreset('Sexy drill');
+const dbpm=()=>Math.min(220,Math.max(40,+$('dtempo').value||120));
+$('dtempo').onchange=stopDrums;
+function hit(id,t){
+  const a=ctx,g=a.createGain();let src;
+  const len={kick:.25,snare:.16,clap:.12,hat:.04,open:.25}[id];
+  if(id==='kick'){src=a.createOscillator();src.frequency.setValueAtTime(150,t);src.frequency.exponentialRampToValueAtTime(45,t+.12);src.connect(g);}
+  else{src=a.createBufferSource();const buf=a.createBuffer(1,Math.ceil(a.sampleRate*len),a.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;src.buffer=buf;
+    const f=a.createBiquadFilter();f.type=id==='hat'||id==='open'?'highpass':'bandpass';f.frequency.value=id==='snare'?1800:id==='clap'?1200:7000;src.connect(f).connect(g);}
+  const vol=id==='kick'?.5:id==='hat'||id==='open'?.12:.3;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(a.destination);src.start(t);src.stop(t+len);dnodes.push(src);
+}
+$('dplay').onclick=()=>{
+  if(dtimer){stopDrums();return;}
+  stop();audio();const step=60/dbpm()/4,t=ctx.currentTime+.05;
+  LANES.forEach(([id])=>pattern[id].forEach(i=>hit(id,t+i*step)));
+  dtimer=setTimeout(stopDrums,32*step*1000+100);$('dplay').textContent='Detener';
+};
+function download(bytes,name){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('dmidi').onclick=()=>{
+  const ev=drumEvents(pattern);
+  if(!ev.length){return;}
+  download(midiFile(ev,dbpm()),`MoodPrint drums ${$('style').value.replace(/[^\p{L}\p{N} ]/gu,'')} ${dbpm()}bpm.mid`);
+};
+function aiPattern(d){
+  const p=d.patron;if(!p)return;
+  const next={};LANES.forEach(([id])=>next[id]=fromSteps(p[id]));
+  if(!LANES.some(([id])=>next[id].length))return;
+  const name='IA: '+(d.subgeneros?.[0]||d.genero||'tu referencia');
+  PRESETS[name]={...next,bpm:Math.round(+p.bpm)||dbpm()};
+  [...$('style').options].filter(o=>o.value.startsWith('IA: ')).forEach(o=>o.remove());
+  $('style').add(new Option(name,name),0);$('style').value=name;usePreset(name);
+  const b=document.createElement('button');b.className='main';b.textContent='Ver patrón de drums sugerido';b.onclick=()=>openTab('drums');
+  $('result').append(b);
+}
+
+$('go').onclick=async()=>{
+  const key=$('apikey').value.trim();
+  if(!key){$('status').textContent='Falta tu API key.';$('apikey').focus();return;}
+  saveKey();
+  const mine=job;$('go').disabled=true;$('status').textContent='Gemini está escuchando la canción…';
+  const prompt=`Sos un productor musical experto. Escuchá el audio y ayudá a un beatmaker a crear un tema ORIGINAL con las mismas sensaciones, sin copiar la melodía ni samplear.
+Un análisis automático estimó tono ${local.key} y ${local.bpm||'?'} BPM; puede estar mal, corregilo si escuchás otra cosa.
+Identificá el género principal y los subgéneros de la forma más específica posible (ejemplo: si es sexy drill, no respondas solo "trap" o "drill"). Basate en lo que escuchás: patrón de batería, bajo/808, samples, voz y tempo; el análisis de tono y BPM puede venir a mitad o doble de tiempo. Si no estás seguro, decilo y no inventes un subgénero.
+Respondé en español, solo con JSON con estas claves:
+"genero" (texto), "subgeneros" (lista de textos, del más probable al menos), "por_que" (lista: pistas que escuchaste), "confianza" ("alta", "media" o "baja"),
+"patron" (objeto: patrón básico de drums del subgénero principal, 2 compases en semicorcheas; claves "bpm" (número) y "kick","snare","clap","hat","open", cada una un texto de exactamente 32 caracteres con "x" para golpe y "." para silencio),
+"mood" (texto), "sensaciones" (lista), "tono" (texto), "escalas" (lista de textos: escala y por qué), "progresiones" (lista de textos con acordes),
+"generos" (lista de textos: género, BPM sugerido y cómo conservar el mood), "sonidos" (lista), "bateria" (lista), "mezcla" (lista, con valores concretos de reverb, delay, EQ), "pasos" (lista para FL Studio).`;
+  try{
+    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${$('model').value}:generateContent`,{
+      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:await base64(wav)}}]}],
+        generationConfig:{responseMimeType:'application/json'}})});
+    const json=await res.json();
+    if(!res.ok)throw new Error(res.status===429?'llegaste al límite gratuito, esperá un rato o probá Flash-Lite':(json.error&&json.error.message)||res.status);
+    const text=(json.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+    if(!text)throw new Error('Gemini no devolvió texto');
+    if(mine!==job)return;
+    const data=JSON.parse(text);show(data);aiPattern(data);$('status').textContent='Análisis completo.';
+  }catch(e){if(mine===job)$('status').textContent='Error de Gemini: '+e.message;}
+  finally{if(mine===job)$('go').disabled=false;}
+};
+</script>
+<script>
+if(window.__JUCE__){
+  const orig=HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click=function(){
+    if(!this.download||!this.download.endsWith('.mid'))return orig.call(this);
+    const name=this.download;
+    fetch(this.href).then(r=>r.arrayBuffer()).then(b=>{
+      window.__JUCE__.backend.emitEvent('midi',{name,data:btoa(String.fromCharCode(...new Uint8Array(b)))});
+    });
+  };
+  document.querySelectorAll('#midi,#dmidi').forEach(b=>b.textContent='Preparar MIDI');
+  document.querySelectorAll('#tab-gen p,#tab-drums p').forEach(p=>p.textContent='Tocá "Preparar MIDI" y arrastrá la barra de abajo del plugin hasta el Piano roll o el Channel rack.');
+}
+</script>
+</body>
+</html>

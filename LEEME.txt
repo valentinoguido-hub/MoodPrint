@@ -1,0 +1,12 @@
+MoodPrint - como probarlo en FL Studio (Windows)
+
+1. En GitHub crea un repositorio nuevo.
+2. Descomprime este zip y sube TODO el contenido (Add file > Upload files).
+   Ojo con la carpeta .github: si no se sube, crea a mano el archivo
+   .github/workflows/build.yml con "Add file > Create new file" y pega su contenido.
+3. Pestana Actions > "Compilar MoodPrint". Si no arranco solo, toca "Run workflow".
+4. Cuando termine en verde, descarga "MoodPrint-Windows-VST3" y descomprime.
+5. Copia la carpeta MoodPrint.vst3 a  C:\Program Files\Common Files\VST3
+6. En FL: Options > Manage plugins > Find installed plugins. Carga MoodPrint en un slot del mixer.
+
+Si Actions sale en rojo, copia el texto del error y pegalo en el chat.
